@@ -1784,7 +1784,8 @@ async function fetchDatabase() {
   const g = gas.status === "fulfilled" ? gas.value : null;
   const l = local.status === "fulfilled" ? local.value : null;
   if (!g && !l) throw (gas.reason || local.reason);
-  if (!g) console.warn("GAS 讀取失敗，已改用本機 data.json");
+  window.MeetMindGasOk = !!g;
+  if (!g) console.warn("GAS 讀取失敗，已改用本機 data.json；PDF 改開本機 pdf\ 資料夾");
   const useLocal = l && (!g || l.records.length > g.records.length);
   if (g && useLocal) console.info(`本機 data.json（${l.records.length} 筆）比雲端（${g.records.length} 筆）新，議案改用本機資料`);
   return { records: useLocal ? l.records : g.records, pdfMap: g ? g.pdfMap : null };
@@ -2191,7 +2192,8 @@ function renderTable() {
       if (window.MeetMindPdfMap && window.MeetMindPdfMap[item.fileName]) {
         // 直接直連 Google Drive 原生預覽（0 秒延遲、100% 成功、徹底避開 Apps Script 沙盒轉址！）
         pdfHref = `https://drive.google.com/file/d/${window.MeetMindPdfMap[item.fileName]}/preview`;
-      } else if (GAS_API_URL) {
+      } else if (GAS_API_URL && window.MeetMindGasOk) {
+        // 雲端連得上才用 GAS 轉址；斷網（現場展示）時改開本機 pdf\ 資料夾
         pdfHref = `${GAS_API_URL}?pdf=${encodeURIComponent(item.fileName)}`;
       } else {
         pdfHref = `pdf/${encodeURIComponent(item.fileName)}`;
@@ -2299,7 +2301,7 @@ function exportCsv() {
     item.fileName
       ? (window.MeetMindPdfMap && window.MeetMindPdfMap[item.fileName]
           ? `https://drive.google.com/file/d/${window.MeetMindPdfMap[item.fileName]}/preview`
-          : (GAS_API_URL ? `${GAS_API_URL}?pdf=${encodeURIComponent(item.fileName)}` : `pdf/${item.fileName}`))
+          : (GAS_API_URL && window.MeetMindGasOk ? `${GAS_API_URL}?pdf=${encodeURIComponent(item.fileName)}` : `pdf/${item.fileName}`))
       : ""
   ]);
 
