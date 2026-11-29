@@ -3,15 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>教務會議資料庫搜尋系統 (MeetMind v3.1 雲端版)</title>
+  <title>教務會議資料庫搜尋系統 (MeetMind v3.2 本機 AI 版)</title>
   <style>
     /* ═══════════════════════════════════════════════════════════
-       教務會議資料庫搜尋系統 v3.1（雲端自動同步版）
+       教務會議資料庫搜尋系統 v3.2（本機 AI 版，以 v3.1 雲端自動同步版為基礎）
        整合來源：v3.1 + Google 雲端硬碟與 Google Apps Script (GAS) 零維護中繼
        ─────────────────────────────────────────────────────────
        版面結構：
          #layoutWrapper ─┬─ #mainContent（含頁籤：資料搜尋／AI 問答）
-                         └─ #chatSidebar（Copilot Studio AI 助理側欄）
+                         └─ #chatSidebar（本機 Dify AI 助理側欄）
+       v3.2（2026-11-29）：側欄由 Copilot Studio 改為本機 Dify
+         （llama.cpp Gemma 4 12B :8080 ＋ EmbeddingGemma 2 :8083，不含大陸模型）；
+         開啟時檢查本機服務；次數限制改為可關閉（預設關）；GAS 與本機 data.json 取較新者。
+         公開網址（GitHub Pages）上 AI 側欄改顯示「限現場展示」；使用說明的收錄範圍與試查筆數改為即時計算。
          #modalMask（內容展開彈窗，恆在最上層）
          #chatFab（右下角浮動按鈕，開合側欄）
        ═══════════════════════════════════════════════════════════ */
@@ -240,6 +244,31 @@
     #exhaustedPanel .ex-icon svg { width: 32px; height: 32px; fill: #dc2626; }
     #exhaustedPanel h3 { font-size: 18px; color: #243b5a; margin: 0; }
     #exhaustedPanel p  { font-size: 14px; color: #6b7280; margin: 0; line-height: 1.7; }
+
+    /* v3.2：本機 AI 服務未就緒畫面，外觀沿用 #exhaustedPanel */
+    #offlinePanel {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      padding: 32px 20px;
+      text-align: center;
+      gap: 14px;
+    }
+    #offlinePanel .ex-icon {
+      width: 60px; height: 60px; background: #fef3c7; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #offlinePanel .ex-icon svg { width: 32px; height: 32px; fill: #d97706; }
+    #offlinePanel h3 { font-size: 18px; color: #243b5a; margin: 0; }
+    #offlinePanel p  { font-size: 14px; color: #6b7280; margin: 0; line-height: 1.7; }
+    #offlineDetail   { color: #b45309 !important; font-weight: 600; }
+    .offline-retry {
+      margin-top: 4px; padding: 8px 20px; border: none; border-radius: 8px;
+      background: #2563eb; color: #fff; font-size: 14px; cursor: pointer;
+    }
+    .offline-retry:hover { background: #1d4ed8; }
 
     /* ── 3. 浮動觸發按鈕 ────────────────────────────────────── */
     #chatFab {
@@ -1006,7 +1035,7 @@
   <!-- ① 主內容區 -->
   <div id="mainContent">
     <div class="container">
-      <h1>教務會議資料庫搜尋系統v3.1</h1>
+      <h1>教務會議資料庫搜尋系統v3.2</h1>
       <p class="subtitle">可依關鍵字、年度與類型查詢教務會議議題內容與決議摘要，並下載會議紀錄 PDF；亦可透過 NotebookLM 或右下角 AI 助理進行自然語言問答。</p>
 
       <!-- 頁籤：資料搜尋／AI 問答 -->
@@ -1089,7 +1118,7 @@
           <div class="icon" aria-hidden="true">💬</div>
           <h3>AI 問答（NotebookLM）</h3>
           <p>
-            此問答功能由 Google NotebookLM 提供，來源為 92 至 114 學年度共 98 份教務會議紀錄 PDF，
+            此問答功能由 Google NotebookLM 提供，來源為歷年教務會議紀錄 PDF 原檔，
             回答會附上出處，適合跨年度政策沿革的整理與彙整。
             Google 基於安全考量不允許外部網站嵌入其頁面，因此點擊下方按鈕會在新視窗開啟，
             且需要用你的 Google 帳號登入才能檢視。
@@ -1107,14 +1136,14 @@
               <div class="ai-compare-item">
                 <strong>NotebookLM（本頁籤）</strong>
                 <span>
-                  直接以 98 份原始 PDF 為來源，適合「跨年度整理」「政策沿革」等需要長篇彙整並列出出處的問題。
+                  直接以會議紀錄 PDF 原檔為來源，適合「跨年度整理」「政策沿革」等需要長篇彙整並列出出處的問題。
                   需在新視窗開啟並登入 Google 帳號。
                 </span>
               </div>
               <div class="ai-compare-item">
                 <strong>MeetMind AI 助理（右下角）</strong>
                 <span>
-                  以側欄形式開啟，可一邊看搜尋結果一邊詢問，適合即時、簡短的查詢。
+                  以本機部署的 Gemma 4 12B，依 <span data-stat="records">986</span> 筆人工審核過的議案回答，每個回答附 PDF 檔名與頁碼；以側欄開啟，可一邊看搜尋結果一邊詢問。資料不出校，僅在部署主機（現場展示）提供。
                   <button type="button" class="inline-chat-btn" id="openChatFromNotebook">立即開啟 AI 助理 →</button>
                 </span>
               </div>
@@ -1128,7 +1157,7 @@
         <section class="panel">
           <h2>查詢語法與使用說明</h2>
           <p class="guide-intro">
-            本系統收錄 92 至 114 學年度共 <strong>983 筆</strong>教務會議提案（98 份會議紀錄 PDF）。
+            本系統收錄 <span data-stat="years">92 至 115</span> 學年度共 <strong><span data-stat="records">986</span> 筆</strong>教務會議提案（<span data-stat="files">98</span> 份會議紀錄 PDF）。
             以下每個範例都可以直接點擊試查，括號內的筆數是實際查詢結果。
           </p>
 
@@ -1144,27 +1173,27 @@
                     <td><code class="syn">空白</code> 分隔</td>
                     <td>多個關鍵字<strong>全部都要出現</strong>，缺一不可</td>
                     <td><button type="button" class="demo-btn" data-demo-query="學分 抵免">學分 抵免</button></td>
-                    <td class="num-cell">45 筆</td>
+                    <td class="num-cell"><span data-count-q="學分 抵免">45</span> 筆</td>
                   </tr>
                   <tr>
                     <td><code class="syn">"引號"</code></td>
                     <td>必須是<strong>連在一起</strong>的完整詞組</td>
                     <td><button type="button" class="demo-btn" data-demo-query="&quot;外語畢業標準&quot;">"外語畢業標準"</button></td>
-                    <td class="num-cell">20 筆</td>
+                    <td class="num-cell"><span data-count-q="&quot;外語畢業標準&quot;">20</span> 筆</td>
                   </tr>
                   <tr>
                     <td><code class="syn">-減號</code></td>
                     <td><strong>排除</strong>含有這個詞的紀錄</td>
                     <td><button type="button" class="demo-btn" data-demo-query="通識 -遠距">通識 -遠距</button></td>
-                    <td class="num-cell">151 筆</td>
+                    <td class="num-cell"><span data-count-q="通識 -遠距">151</span> 筆</td>
                   </tr>
                 </tbody>
               </table>
             </div>
             <div class="note-box info" style="margin-top:14px">
               <strong>引號差在哪？</strong>
-              查 <code class="syn">外語 畢業 標準</code> 會找到 <strong>23 筆</strong>——這三個詞散落在紀錄各處也算命中；
-              加了引號查 <code class="syn">"外語畢業標準"</code> 只剩 <strong>20 筆</strong>，因為必須六個字連在一起。
+              查 <code class="syn">外語 畢業 標準</code> 會找到 <strong><span data-count-q="外語 畢業 標準">23</span> 筆</strong>——這三個詞散落在紀錄各處也算命中；
+              加了引號查 <code class="syn">"外語畢業標準"</code> 只剩 <strong><span data-count-q="&quot;外語畢業標準&quot;">20</span> 筆</strong>，因為必須六個字連在一起。
               <button type="button" class="demo-btn" data-demo-query="外語 畢業 標準" style="margin-left:6px">試查不加引號</button>
             </div>
           </div>
@@ -1184,17 +1213,17 @@
                   <tr>
                     <td><code class="syn ok">通識 -遠距</code>　正確</td>
                     <td>要有「通識」，<strong>排除</strong>「遠距」</td>
-                    <td class="num-cell">151 筆</td>
+                    <td class="num-cell"><span data-count-q="通識 -遠距">151</span> 筆</td>
                   </tr>
                   <tr>
                     <td><code class="syn bad">通識 - 遠距</code>　錯誤</td>
                     <td>要有「通識」<strong>而且</strong>要有「遠距」</td>
-                    <td class="num-cell">21 筆</td>
+                    <td class="num-cell"><span data-count-q="通識 遠距">21</span> 筆</td>
                   </tr>
                   <tr>
                     <td><code class="syn ok">通識 －遠距</code>　可用</td>
                     <td>中文輸入法的全形減號會自動轉換</td>
-                    <td class="num-cell">151 筆</td>
+                    <td class="num-cell"><span data-count-q="通識 -遠距">151</span> 筆</td>
                   </tr>
                 </tbody>
               </table>
@@ -1229,27 +1258,27 @@
                 <tbody>
                   <tr>
                     <td>學分學程，但不要微學程</td>
-                    <td><button type="button" class="demo-btn" data-demo-query="學分學程">學分學程</button> 94 筆</td>
-                    <td><button type="button" class="demo-btn" data-demo-query="學分學程 -微學程">學分學程 -微學程</button> 93 筆</td>
-                    <td class="num-cell">1</td>
+                    <td><button type="button" class="demo-btn" data-demo-query="學分學程">學分學程</button> <span data-count-q="學分學程">94</span> 筆</td>
+                    <td><button type="button" class="demo-btn" data-demo-query="學分學程 -微學程">學分學程 -微學程</button> <span data-count-q="學分學程 -微學程">93</span> 筆</td>
+                    <td class="num-cell"><span data-count-diff="學分學程|學分學程 -微學程">1</span></td>
                   </tr>
                   <tr>
                     <td>轉系，排除轉學相關</td>
-                    <td><button type="button" class="demo-btn" data-demo-query="轉系">轉系</button> 29 筆</td>
-                    <td><button type="button" class="demo-btn" data-demo-query="轉系 -轉學">轉系 -轉學</button> 22 筆</td>
-                    <td class="num-cell">7</td>
+                    <td><button type="button" class="demo-btn" data-demo-query="轉系">轉系</button> <span data-count-q="轉系">29</span> 筆</td>
+                    <td><button type="button" class="demo-btn" data-demo-query="轉系 -轉學">轉系 -轉學</button> <span data-count-q="轉系 -轉學">22</span> 筆</td>
+                    <td class="num-cell"><span data-count-diff="轉系|轉系 -轉學">7</span></td>
                   </tr>
                   <tr>
                     <td>招生案，排除僑生專案</td>
-                    <td><button type="button" class="demo-btn" data-demo-query="招生">招生</button> 41 筆</td>
-                    <td><button type="button" class="demo-btn" data-demo-query="招生 -僑生">招生 -僑生</button> 39 筆</td>
-                    <td class="num-cell">2</td>
+                    <td><button type="button" class="demo-btn" data-demo-query="招生">招生</button> <span data-count-q="招生">41</span> 筆</td>
+                    <td><button type="button" class="demo-btn" data-demo-query="招生 -僑生">招生 -僑生</button> <span data-count-q="招生 -僑生">39</span> 筆</td>
+                    <td class="num-cell"><span data-count-diff="招生|招生 -僑生">2</span></td>
                   </tr>
                   <tr>
                     <td>分辨「英文」與「英語」用字</td>
-                    <td><button type="button" class="demo-btn" data-demo-query="英文">英文</button> 110 筆</td>
-                    <td><button type="button" class="demo-btn" data-demo-query="英文 -英語">英文 -英語</button> 83 筆</td>
-                    <td class="num-cell">27</td>
+                    <td><button type="button" class="demo-btn" data-demo-query="英文">英文</button> <span data-count-q="英文">110</span> 筆</td>
+                    <td><button type="button" class="demo-btn" data-demo-query="英文 -英語">英文 -英語</button> <span data-count-q="英文 -英語">83</span> 筆</td>
+                    <td class="num-cell"><span data-count-diff="英文|英文 -英語">27</span></td>
                   </tr>
                 </tbody>
               </table>
@@ -1273,17 +1302,17 @@
                 <tbody>
                   <tr>
                     <td><button type="button" class="demo-btn" data-demo-query="通識">通識</button></td>
-                    <td class="num-cell">172 筆</td>
+                    <td class="num-cell"><span data-count-q="通識">172</span> 筆</td>
                     <td>基準：全部通識相關</td>
                   </tr>
                   <tr>
                     <td><button type="button" class="demo-btn" data-demo-query="通識 -遠距">通識 -遠距</button></td>
-                    <td class="num-cell">151 筆</td>
+                    <td class="num-cell"><span data-count-q="通識 -遠距">151</span> 筆</td>
                     <td>砍太多，誤殺只是順帶提及的案子</td>
                   </tr>
                   <tr>
                     <td><button type="button" class="demo-btn" data-demo-query="通識 -&quot;遠距教學課程開課&quot;">通識 -"遠距教學課程開課"</button></td>
-                    <td class="num-cell">153 筆</td>
+                    <td class="num-cell"><span data-count-q="通識 -&quot;遠距教學課程開課&quot;">153</span> 筆</td>
                     <td>只砍真正的遠距開課案</td>
                   </tr>
                 </tbody>
@@ -1298,13 +1327,13 @@
               要限定學年度，請改用上方的<strong>「年度」下拉選單</strong>。
             </div>
             <p>
-              例如查 <code class="syn">抵免</code> 有 51 筆，但打成 <code class="syn bad">抵免 -100</code> 只剩 45 筆，
-              被誤殺的 6 筆裡包含 <code class="syn">99-4.pdf</code>、<code class="syn">101-3.pdf</code>、<code class="syn">106-2.pdf</code>——
+              例如查 <code class="syn">抵免</code> 有 <span data-count-q="抵免">51</span> 筆，但打成 <code class="syn bad">抵免 -100</code> 只剩 <span data-count-q="抵免 -100">45</span> 筆，
+              被誤殺的 <span data-count-diff="抵免|抵免 -100">6</span> 筆裡包含 <code class="syn">99-4.pdf</code>、<code class="syn">101-3.pdf</code>、<code class="syn">106-2.pdf</code>——
               它們跟 100 學年度毫無關係，只是說明內文剛好出現數字 100（例如「100 人」「100 學分」）。
             </p>
             <p style="margin-bottom:0">
-              另外，<strong>只打排除詞、不打正向關鍵字</strong>（例如單獨輸入 <code class="syn">-遠距</code>）會回傳 923 筆，
-              等於「983 筆裡不含遠距的全部」，實務上沒有意義。
+              另外，<strong>只打排除詞、不打正向關鍵字</strong>（例如單獨輸入 <code class="syn">-遠距</code>）會回傳 <span data-count-q="-遠距">923</span> 筆，
+              等於「<span data-stat="records">986</span> 筆裡不含遠距的全部」，實務上沒有意義。
             </p>
           </div>
 
@@ -1342,8 +1371,8 @@
                   </tr>
                   <tr>
                     <td><strong>MeetMind AI 助理</strong><br>（右下角圓形按鈕）</td>
-                    <td>即時、簡短的查詢，可一邊看搜尋結果一邊問</td>
-                    <td>側欄開啟，每人 30 次開啟機會，單次可連續發問 10 分鐘</td>
+                    <td>特定議題的決議、票數、規定與沿革，回答附 PDF 檔名與頁碼，可一邊看搜尋結果一邊問</td>
+                    <td>側欄開啟；本機部署（Gemma 4 12B），僅在部署主機上提供，查無資料時會直接說明</td>
                   </tr>
                 </tbody>
               </table>
@@ -1370,7 +1399,7 @@
       <div class="sidebar-info">
         <p class="sidebar-title">MeetMind AI 助理</p>
         <div class="sidebar-status">
-          <span>● 線上服務中</span>
+          <span id="aiStatus">● 本機 AI（Gemma 4 12B）</span>
           <span id="usageTag">剩餘 30 次開啟機會</span>
         </div>
       </div>
@@ -1386,24 +1415,32 @@
 
     <div class="sidebar-body">
       <!--
-        安全性註記：sandbox 屬性限制此 iframe 只保留 webchat 運作實際需要的權限
-        （執行腳本、維持自己的儲存狀態以保留對話紀錄、送出表單、開啟登入用的彈出視窗）。
+        安全性註記：sandbox 屬性限制此 iframe 只保留聊天介面運作實際需要的權限
+        （執行腳本、維持自己的儲存狀態以保留對話紀錄、送出表單、開啟引用連結的彈出視窗）。
         刻意「不」授權的權限：allow-top-navigation（不能整頁跳轉、劫持使用者離開本站）、
         allow-modals（不能跳出原生 alert/confirm 對話框）、allow-downloads（不能觸發檔案下載）。
-        referrerpolicy 避免把本頁網址透露給對方網域。
-        但這些都無法阻止有心人直接檢視原始碼取得下方網址並在別處呼叫它——
-        真正的存取控制（僅限校內網域、需要登入等）必須在 Copilot Studio／
-        Power Platform 後台設定，不是前端程式碼能解決的範圍。
+        AI 助理是本機 Dify 網頁應用（http://localhost/chatbot/…），只有在執行 Dify 的這台電腦上
+        開啟本頁才連得到；模型與資料都不離開本機。Dify 與 llama-server 都只綁本機，不對區網開放。
       -->
       <iframe
         id="chatFrame"
         src=""
-        data-src="https://copilotstudio.microsoft.com/environments/Default-35157425-5c3c-4672-aaa4-68fb6a8c9612/bots/cr316_MEETMINDCHATBOT/webchat?__version__=2"
+        data-src="http://localhost/chatbot/PhEnHJzuAR4dhC5Q"
         allow="microphone"
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
         referrerpolicy="no-referrer"
         title="MeetMind AI 助理">
       </iframe>
+
+      <div id="offlinePanel">
+        <div class="ex-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+        </div>
+        <h3 id="offlineTitle">本機 AI 服務未就緒</h3>
+        <p id="offlineDetail"></p>
+        <p id="offlineSteps">請在這台電腦：<br>1. 開啟 Docker Desktop（右下角鯨魚圖示）<br>2. 執行「啟動模型.bat」選 <strong>12</strong>，等每行都顯示 [OK]<br>完成後按下方按鈕重試。</p>
+        <button type="button" id="offlineRetry" class="offline-retry">重新檢查</button>
+      </div>
 
       <div id="exhaustedPanel">
         <div class="ex-icon" aria-hidden="true">
@@ -1448,10 +1485,31 @@ const MeetMindChat = (function () {
      重要限制（誠實聲明）：這整組次數/冷卻機制都只在瀏覽器端執行，
      使用者清除瀏覽資料、換瀏覽器或開無痕視窗即可繞過。
      下面的雙重儲存與逾時自動關閉只能提高「隨手繞過」的門檻，
-     無法達到真正的用量／成本控管。若 Copilot Studio 依訊息數計費，
-     唯一可靠的做法是在伺服器端（Power Automate、Azure Function，
-     或 Copilot Studio 自身的頻道訊息上限設定）驗證，而非仰賴前端數字。 */
+     無法達到真正的用量／成本控管。
+     v3.2 改用本機模型後不再有逐訊息計費，次數限制預設關閉（USAGE_LIMIT_ENABLED）；
+     要示範用量治理時改成 true 即可恢復 v3.1 的 30 次＋冷卻＋逾時關閉。 */
+  const USAGE_LIMIT_ENABLED = false;
   const MAX_USAGE           = 30;
+
+  /* 本機服務健康檢查：Dify 在檢索伺服器沒開時不會報錯，只會拿到 0 段資料，
+     模型可能憑空作答，所以開側欄前先確認三個服務都在。
+     用 no-cors：只要連得上就算通過（拿不到內容沒關係），連線被拒才判定未啟動。 */
+  const LOCAL_SERVICES = [
+    { name: "Dify 問答平台（Docker）",          url: "http://localhost/" },
+    { name: "Gemma 4 12B 對話模型（8080）",      url: "http://127.0.0.1:8080/health" },
+    { name: "EmbeddingGemma 2 檢索模型（8083）", url: "http://127.0.0.1:8083/health" },
+  ];
+  async function checkLocalServices() {
+    const results = await Promise.all(LOCAL_SERVICES.map(async (s) => {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 3000);
+      try {
+        await fetch(s.url, { mode: "no-cors", cache: "no-store", signal: ctrl.signal });
+        return null;
+      } catch { return s.name; } finally { clearTimeout(t); }
+    }));
+    return results.filter(Boolean);
+  }
   const COOLDOWN_SEC        = 20;
   const SESSION_MAX_MINUTES = 10;  // 單次開啟超過此時間自動關閉，縮小「開一次問無限題」的可乘之機
   const STORAGE_KEY         = "meetmind_usage_v1";
@@ -1518,7 +1576,48 @@ const MeetMindChat = (function () {
     setCookie(STORAGE_KEY, String(n), 365);
   }
 
-  let remaining = loadUsage();
+  // 限制關閉時給一個用不完的次數，其餘流程不必分支
+  let remaining = USAGE_LIMIT_ENABLED ? loadUsage() : Infinity;
+  const offlinePanel  = document.getElementById("offlinePanel");
+  const offlineDetail = document.getElementById("offlineDetail");
+  const aiStatus      = document.getElementById("aiStatus");
+
+  /* 檢查本機服務；全部正常才載入 Dify 聊天畫面，否則顯示提示 */
+  /* 公開網址（如 GitHub Pages）上：AI 只在部署主機提供，直接說明，不嘗試連線訪客自己的電腦
+     （對 localhost 發請求還會讓瀏覽器跳出「允許存取區域網路」的提示）。 */
+  const IS_LOCAL_HOST = ["localhost", "127.0.0.1", "[::1]", ""].includes(location.hostname);
+
+  function showPublicNotice() {
+    aiStatus.textContent = "● AI 問答限現場展示";
+    document.getElementById("offlineTitle").textContent = "AI 問答僅於現場展示提供";
+    offlineDetail.textContent = "";
+    document.getElementById("offlineSteps").innerHTML =
+      "MeetMind AI 助理以本機開源模型（Gemma 4 12B）部署，<br>模型與資料都不離開校內電腦，<br>因此只能在部署主機上使用。<br><br>" +
+      "公開網頁仍可使用左側關鍵字查詢，<br>或上方「AI 問答（NotebookLM）」頁籤。";
+    document.getElementById("offlineRetry").style.display = "none";
+    frame.style.display = "none";
+    offlinePanel.style.display = "flex";
+    return false;
+  }
+
+  async function ensureLocalAi() {
+    if (!IS_LOCAL_HOST) return showPublicNotice();
+    aiStatus.textContent = "● 檢查本機 AI…";
+    const down = await checkLocalServices();
+    if (down.length) {
+      aiStatus.textContent = "● 本機 AI 未就緒";
+      offlineDetail.innerHTML = "未啟動：<br>" + down.join("<br>");
+      frame.style.display = "none";
+      offlinePanel.style.display = "flex";
+      return false;
+    }
+    aiStatus.textContent = "● 本機 AI（Gemma 4 12B）";
+    offlinePanel.style.display = "none";
+    frame.style.display = "";
+    if (!loaded) { frame.src = frame.dataset.src; loaded = true; }
+    return true;
+  }
+  document.getElementById("offlineRetry").addEventListener("click", ensureLocalAi);
 
   /* ── 更新次數標籤 ──
      文案用「次開啟機會」而非模糊的「次」：
@@ -1581,13 +1680,14 @@ const MeetMindChat = (function () {
     if (fab.disabled && fab.classList.contains("cooling")) return;
     if (isOpen) return;
 
-    remaining--;
-    saveUsage(remaining);
-    updateUsageTag();
+    if (USAGE_LIMIT_ENABLED) {
+      remaining--;
+      saveUsage(remaining);
+      updateUsageTag();
+    }
 
-    // 延遲載入：第一次開啟時才真正連線 Copilot Studio，
-    // 避免每個造訪者一進站就對外發出請求。
-    if (!loaded) { frame.src = frame.dataset.src; loaded = true; }
+    // 延遲載入：第一次開啟時才連線本機 Dify；每次開啟都先檢查本機服務
+    ensureLocalAi();
 
     isOpen = true;
     sidebar.classList.add("open");
@@ -1600,7 +1700,9 @@ const MeetMindChat = (function () {
 
     // 逾時自動關閉：降低「開一次側欄、在時效內問無限問題」只算 1 次的曝險
     clearTimeout(sessionTimer);
-    sessionTimer = setTimeout(() => { if (isOpen) closeSidebar(); }, SESSION_MAX_MINUTES * 60 * 1000);
+    if (USAGE_LIMIT_ENABLED) {
+      sessionTimer = setTimeout(() => { if (isOpen) closeSidebar(); }, SESSION_MAX_MINUTES * 60 * 1000);
+    }
 
     if (remaining <= 0) setTimeout(showExhausted, 400);
   }
@@ -1616,7 +1718,7 @@ const MeetMindChat = (function () {
     fab.setAttribute("aria-expanded", "false");
 
     if (remaining <= 0) { showExhausted(); return; }
-    startCooldown(COOLDOWN_SEC);
+    if (USAGE_LIMIT_ENABLED) startCooldown(COOLDOWN_SEC);
   }
 
   /* ── 事件 ── */
@@ -1629,7 +1731,7 @@ const MeetMindChat = (function () {
   sidebarClose.addEventListener("click", closeSidebar);
 
   /* ── 初始化 ── */
-  updateUsageTag();
+  if (USAGE_LIMIT_ENABLED) updateUsageTag(); else usageTag.style.display = "none";
   if (remaining <= 0) {
     fab.classList.add("exhausted");
     fab.title = "使用次數已達上限";
@@ -1661,23 +1763,68 @@ let currentPage = 1;
 const PER_PAGE = 10;
 
 // ── 初始化 ────────────────────────────────────────────────
+// v3.2：同時讀 GAS 雲端與同資料夾的 data.json。
+//   - 兩者都有時，議案取筆數較多（較新）的一份；PDF 對照表（pdfMap）一律用 GAS 的。
+//     現場展示機的 data.json 比雲端新時（例如新會議剛審完、尚未上傳雲端），畫面會與 AI 知識庫一致。
+//   - GitHub Pages 沒有放 data.json，只會用 GAS；GAS 失敗時才完全靠 data.json（斷網備援）。
+async function fetchJson(src) {
+  const res = await fetch(src, { cache: "no-store" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  if (Array.isArray(data)) return { records: data, pdfMap: null };
+  if (data && Array.isArray(data.records)) return { records: data.records, pdfMap: data.pdfMap || null };
+  throw new Error("資料格式不符");
+}
+
+async function fetchDatabase() {
+  const [gas, local] = await Promise.allSettled([
+    GAS_API_URL ? fetchJson(GAS_API_URL) : Promise.reject(new Error("未設定 GAS")),
+    fetchJson("data.json"),
+  ]);
+  const g = gas.status === "fulfilled" ? gas.value : null;
+  const l = local.status === "fulfilled" ? local.value : null;
+  if (!g && !l) throw (gas.reason || local.reason);
+  if (!g) console.warn("GAS 讀取失敗，已改用本機 data.json");
+  const useLocal = l && (!g || l.records.length > g.records.length);
+  if (g && useLocal) console.info(`本機 data.json（${l.records.length} 筆）比雲端（${g.records.length} 筆）新，議案改用本機資料`);
+  return { records: useLocal ? l.records : g.records, pdfMap: g ? g.pdfMap : null };
+}
+
+// ── 即時統計：使用說明中的收錄範圍與「點擊試查」筆數，一律依目前載入的資料計算 ──
+function countQuery(q) {
+  const { terms, excludes } = parseQuery(q);
+  return database.filter(item =>
+    terms.every(t => item.searchText.includes(t)) &&
+    !excludes.some(t => item.searchText.includes(t))
+  ).length;
+}
+
+function fillLiveStats() {
+  const years = database.map(d => Number(d.year)).filter(n => n > 0);
+  const stats = {
+    records: String(database.length),
+    files:   String(new Set(database.map(d => d.fileName.toLowerCase())).size),
+    years:   years.length ? `${Math.min(...years)} 至 ${Math.max(...years)}` : "",
+  };
+  document.querySelectorAll("[data-stat]").forEach(el => {
+    if (stats[el.dataset.stat]) el.textContent = stats[el.dataset.stat];
+  });
+  document.querySelectorAll("[data-count-q]").forEach(el => {
+    el.textContent = countQuery(el.dataset.countQ);
+  });
+  document.querySelectorAll("[data-count-diff]").forEach(el => {
+    const [a, b] = el.dataset.countDiff.split("|");
+    el.textContent = countQuery(a) - countQuery(b);
+  });
+}
+
 async function init() {
   try {
-    const dataSrc = GAS_API_URL || "data.json";
-    const res = await fetch(dataSrc);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const rawData = await res.json();
-    if (Array.isArray(rawData)) {
-      database = rawData;
-    } else if (rawData && Array.isArray(rawData.records)) {
-      database = rawData.records;
-      if (rawData.pdfMap) {
-        window.MeetMindPdfMap = rawData.pdfMap;
-      }
-    } else {
-      database = [];
-    }
+    const { records, pdfMap } = await fetchDatabase();
+    database = records;
+    if (pdfMap) window.MeetMindPdfMap = pdfMap;
     prepareData();
+    fillLiveStats();
     buildYearFilter();
     const hasState = loadUrlState();
     if (hasState) search(); else renderEmpty();
@@ -2178,7 +2325,7 @@ function exportCsv() {
 // 區塊 C：頁籤切換（資料搜尋／AI 問答／使用說明）
 // AI 問答由 Google NotebookLM 提供，Google 不允許外部網站以 iframe 嵌入其頁面
 // （回應標頭帶 X-Frame-Options: DENY），因此此頁籤只放說明與「在新視窗開啟」按鈕，
-// 不嘗試嵌入實際問答畫面。右下角的 Copilot Studio AI 助理則是獨立的側欄，
+// 不嘗試嵌入實際問答畫面。右下角的本機 Dify AI 助理則是獨立的側欄，
 // 與頁籤狀態無關，在任一頁籤下都能開啟。
 // ══════════════════════════════════════════════════════════════
 const TABS = {
