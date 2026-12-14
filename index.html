@@ -1426,7 +1426,7 @@
         id="chatFrame"
         src=""
         data-src="http://localhost/chatbot/PhEnHJzuAR4dhC5Q"
-        allow="microphone"
+        allow="microphone; local-network; loopback-network; local-network-access"
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
         referrerpolicy="no-referrer"
         title="MeetMind AI 助理">
@@ -1438,8 +1438,9 @@
         </div>
         <h3 id="offlineTitle">本機 AI 服務未就緒</h3>
         <p id="offlineDetail"></p>
-        <p id="offlineSteps">請在這台電腦：<br>1. 開啟 Docker Desktop（右下角鯨魚圖示）<br>2. 執行「啟動模型.bat」選 <strong>12</strong>，等每行都顯示 [OK]<br>完成後按下方按鈕重試。</p>
+        <p id="offlineSteps">請在這台電腦：<br>1. 開啟 Docker Desktop（右下角鯨魚圖示）<br>2. 執行「0_一鍵啟動.bat」選 <strong>1</strong>，等每行都顯示 [OK]<br>完成後按下方按鈕重試。</p>
         <button type="button" id="offlineRetry" class="offline-retry">重新檢查</button>
+        <button type="button" id="connectLocal" class="offline-retry" style="display:none">我在部署主機上，連接本機 AI</button>
       </div>
 
       <div id="exhaustedPanel">
@@ -1587,6 +1588,29 @@ const MeetMindChat = (function () {
      （對 localhost 發請求還會讓瀏覽器跳出「允許存取區域網路」的提示）。 */
   const IS_LOCAL_HOST = ["localhost", "127.0.0.1", "[::1]", ""].includes(location.hostname);
 
+  /* 部署主機模式：在公開網址（GitHub Pages）上也連本機 AI。
+     啟動檔會用「?local=1」開啟公開網址，或在提示畫面按「連接本機 AI」，之後這台電腦的瀏覽器會記住（localStorage）。
+     「?local=0」可取消。一般訪客沒有這個記號，不會嘗試連 localhost，也就不會跳出區網存取提示。 */
+  const LOCAL_FLAG_KEY = "meetmind_use_local_ai";
+  (function () {
+    try {
+      const q = new URLSearchParams(location.search).get("local");
+      if (q === "1") localStorage.setItem(LOCAL_FLAG_KEY, "1");
+      if (q === "0") localStorage.removeItem(LOCAL_FLAG_KEY);
+    } catch {}
+  })();
+  function wantsLocalAi() {
+    if (IS_LOCAL_HOST) return true;
+    try { return localStorage.getItem(LOCAL_FLAG_KEY) === "1"; } catch { return false; }
+  }
+  const connectLocalBtn = document.getElementById("connectLocal");
+  const offlineStepsHtml = document.getElementById("offlineSteps").innerHTML;
+  connectLocalBtn.addEventListener("click", () => {
+    try { localStorage.setItem(LOCAL_FLAG_KEY, "1"); } catch {}
+    connectLocalBtn.style.display = "none";
+    ensureLocalAi();
+  });
+
   function showPublicNotice() {
     aiStatus.textContent = "● AI 問答限現場展示";
     document.getElementById("offlineTitle").textContent = "AI 問答僅於現場展示提供";
@@ -1595,18 +1619,24 @@ const MeetMindChat = (function () {
       "MeetMind AI 助理以本機開源模型（Gemma 4 12B）部署，<br>模型與資料都不離開校內電腦，<br>因此只能在部署主機上使用。<br><br>" +
       "公開網頁仍可使用左側關鍵字查詢，<br>或上方「AI 問答（NotebookLM）」頁籤。";
     document.getElementById("offlineRetry").style.display = "none";
+    connectLocalBtn.style.display = "";
     frame.style.display = "none";
     offlinePanel.style.display = "flex";
     return false;
   }
 
   async function ensureLocalAi() {
-    if (!IS_LOCAL_HOST) return showPublicNotice();
+    if (!wantsLocalAi()) return showPublicNotice();
+    document.getElementById("offlineRetry").style.display = "";
+    connectLocalBtn.style.display = "none";
     aiStatus.textContent = "● 檢查本機 AI…";
     const down = await checkLocalServices();
     if (down.length) {
       aiStatus.textContent = "● 本機 AI 未就緒";
-      offlineDetail.innerHTML = "未啟動：<br>" + down.join("<br>");
+      document.getElementById("offlineTitle").textContent = "本機 AI 服務未就緒";
+      document.getElementById("offlineSteps").innerHTML = offlineStepsHtml;
+      offlineDetail.innerHTML = "未啟動：<br>" + down.join("<br>") +
+        (IS_LOCAL_HOST ? "" : "<br><br>若瀏覽器詢問是否允許存取「區域網路／本機裝置」，請按「允許」後再重新檢查。");
       frame.style.display = "none";
       offlinePanel.style.display = "flex";
       return false;
