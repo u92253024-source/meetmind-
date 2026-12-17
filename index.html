@@ -1026,8 +1026,78 @@
       #chatFab.shifted { display: none; }
     }
   </style>
+  <style>
+    /* ── 開場示範影片彈窗（2026-12-17 新增）────────────────────
+       每次開啟頁面先顯示；只能按「關閉」按鈕進入網頁（點遮罩、按 Esc 都不會關閉）。
+       z-index 2000：高於內容彈窗(1300)、浮動按鈕(900)、側欄(800)。 */
+    body.intro-open { overflow: hidden; }
+    .intro-mask {
+      position: fixed; inset: 0; z-index: 2000;
+      background: rgba(15, 23, 42, 0.82);
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px;
+    }
+    .intro-box {
+      width: min(960px, 100%); max-height: 100%; overflow: auto;
+      background: #fff; border-radius: 18px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
+      padding: 18px 20px 20px;
+    }
+    .intro-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .intro-title { font-size: 20px; font-weight: 700; color: #1e293b; line-height: 1.35; }
+    .intro-title small { display: block; font-size: 14px; font-weight: 400; color: #64748b; }
+    .intro-x {
+      flex: none; width: 40px; height: 40px; border-radius: 50%;
+      border: 1px solid #cbd5e1; background: #fff; color: #334155;
+      font-size: 22px; line-height: 1; cursor: pointer;
+    }
+    .intro-x:hover { background: #f1f5f9; }
+    .intro-video-wrap { position: relative; background: #0f172a; border-radius: 12px; overflow: hidden; }
+    .intro-video-wrap video { display: block; width: 100%; max-height: 68vh; background: #0f172a; }
+    .intro-unmute {
+      position: absolute; left: 50%; top: 14px; transform: translateX(-50%);
+      padding: 8px 16px; border: 0; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.95); color: #1e293b;
+      font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+    }
+    .intro-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+    .intro-note { font-size: 14px; color: #64748b; }
+    .intro-enter {
+      padding: 11px 22px; border: 0; border-radius: 10px;
+      background: #2563eb; color: #fff;
+      font: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
+    }
+    .intro-enter:hover { background: #1d4ed8; }
+    @media (max-width: 600px) {
+      .intro-mask { padding: 10px; }
+      .intro-box { padding: 14px; border-radius: 14px; }
+      .intro-title { font-size: 17px; }
+      .intro-enter { width: 100%; }
+    }
+  </style>
 </head>
 <body>
+<!-- 開場示範影片彈窗（2026-12-17 新增）：關閉後才進入網頁內容 -->
+<div id="introVideoMask" class="intro-mask" role="dialog" aria-modal="true" aria-labelledby="introVideoTitle">
+  <div class="intro-box">
+    <div class="intro-head">
+      <div id="introVideoTitle" class="intro-title">MeetMind v3.2 使用示範<small>約 1 分 44 秒・含旁白與字幕</small></div>
+      <button id="introVideoX" class="intro-x" type="button" aria-label="關閉影片">×</button>
+    </div>
+    <div class="intro-video-wrap">
+      <video id="introVideo" controls playsinline preload="auto" poster="media/meetmind_v3.2_demo_poster.jpg">
+        <source src="media/meetmind_v3.2_demo.mp4" type="video/mp4">
+        您的瀏覽器不支援影片播放，請直接按下方「關閉影片，進入系統」。
+      </video>
+      <button id="introUnmute" class="intro-unmute" type="button" hidden>🔊 點此開啟聲音</button>
+    </div>
+    <div class="intro-foot">
+      <span class="intro-note">看完或略過，都請按「關閉影片，進入系統」。</span>
+      <button id="introVideoClose" class="intro-enter" type="button">關閉影片，進入系統</button>
+    </div>
+  </div>
+</div>
 
 <!-- ═══ 並排外層容器 ═══ -->
 <div id="layoutWrapper">
@@ -2465,6 +2535,61 @@ document.addEventListener("DOMContentLoaded", () => {
     if (MeetMindChat.isOpen()) MeetMindChat.close();
   });
 });
+</script>
+<script>
+/* 開場示範影片彈窗（2026-12-17 新增）
+   1. 每次開啟頁面都顯示，只能按「×」或「關閉影片，進入系統」關閉。
+   2. 先嘗試有聲自動播放；瀏覽器禁止時改為靜音播放，並顯示「開啟聲音」按鈕。
+   3. 關閉時停止播放並釋放影片，不再佔用網路。 */
+(function () {
+  var mask = document.getElementById("introVideoMask");
+  if (!mask) return;
+  var video = document.getElementById("introVideo");
+  var unmute = document.getElementById("introUnmute");
+  var enterBtn = document.getElementById("introVideoClose");
+  document.body.classList.add("intro-open");
+
+  function tryPlay() {
+    var p = video.play();
+    if (p && p.catch) {
+      p.catch(function () {
+        video.muted = true;
+        unmute.hidden = false;
+        var q = video.play();
+        if (q && q.catch) q.catch(function () {});
+      });
+    }
+  }
+  unmute.addEventListener("click", function () {
+    video.muted = false; unmute.hidden = true;
+    var p = video.play(); if (p && p.catch) p.catch(function () {});
+  });
+  video.addEventListener("volumechange", function () { if (!video.muted) unmute.hidden = true; });
+
+  function closeIntro() {
+    try { video.pause(); video.removeAttribute("src"); while (video.firstChild) video.removeChild(video.firstChild); video.load(); } catch (e) {}
+    mask.remove();
+    document.body.classList.remove("intro-open");
+    document.removeEventListener("keydown", blockKeys, true);
+  }
+  /* 彈窗開啟期間：攔截 Esc（避免關掉頁面其他元件），Tab 鍵只在彈窗內循環 */
+  function blockKeys(e) {
+    if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (e.key === "Tab") {
+      var f = mask.querySelectorAll("button:not([hidden]), video");
+      if (!f.length) return;
+      var first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      else if (!mask.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    }
+  }
+  document.addEventListener("keydown", blockKeys, true);
+  document.getElementById("introVideoX").addEventListener("click", closeIntro);
+  enterBtn.addEventListener("click", closeIntro);
+  enterBtn.focus({ preventScroll: true });
+  tryPlay();
+})();
 </script>
 </body>
 </html>
