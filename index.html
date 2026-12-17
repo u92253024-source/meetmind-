@@ -1055,12 +1055,14 @@
     .intro-video-wrap { position: relative; background: #0f172a; border-radius: 12px; overflow: hidden; }
     .intro-video-wrap video { display: block; width: 100%; max-height: 68vh; background: #0f172a; }
     .intro-unmute {
-      position: absolute; left: 50%; top: 14px; transform: translateX(-50%);
-      padding: 8px 16px; border: 0; border-radius: 999px;
-      background: rgba(255, 255, 255, 0.95); color: #1e293b;
-      font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      padding: 16px 30px; border: 0; border-radius: 999px;
+      background: rgba(37, 99, 235, 0.95); color: #fff;
+      font: inherit; font-size: 20px; font-weight: 700; cursor: pointer; white-space: nowrap;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
     }
+    .intro-unmute:hover { background: #1d4ed8; }
+    @media (max-width: 600px) { .intro-unmute { font-size: 17px; padding: 12px 22px; } }
     .intro-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
     .intro-note { font-size: 14px; color: #64748b; }
     .intro-enter {
@@ -1090,7 +1092,7 @@
         <source src="media/meetmind_v3.2_demo.mp4" type="video/mp4">
         您的瀏覽器不支援影片播放，請直接按下方「關閉影片，進入系統」。
       </video>
-      <button id="introUnmute" class="intro-unmute" type="button" hidden>🔊 點此開啟聲音</button>
+      <button id="introUnmute" class="intro-unmute" type="button" hidden>▶ 點此播放（有聲）</button>
     </div>
     <div class="intro-foot">
       <span class="intro-note">看完或略過，都請按「關閉影片，進入系統」。</span>
@@ -2539,7 +2541,7 @@ document.addEventListener("DOMContentLoaded", () => {
 <script>
 /* 開場示範影片彈窗（2026-12-17 新增）
    1. 每次開啟頁面都顯示，只能按「×」或「關閉影片，進入系統」關閉。
-   2. 先嘗試有聲自動播放；瀏覽器禁止時改為靜音播放，並顯示「開啟聲音」按鈕。
+   2. 先嘗試有聲自動播放；瀏覽器禁止時不改靜音，改在影片中央顯示「點此播放（有聲）」，點一下即有聲播放。
    3. 關閉時停止播放並釋放影片，不再佔用網路。 */
 (function () {
   var mask = document.getElementById("introVideoMask");
@@ -2553,10 +2555,8 @@ document.addEventListener("DOMContentLoaded", () => {
     var p = video.play();
     if (p && p.catch) {
       p.catch(function () {
-        video.muted = true;
+        video.muted = false;
         unmute.hidden = false;
-        var q = video.play();
-        if (q && q.catch) q.catch(function () {});
       });
     }
   }
@@ -2564,7 +2564,7 @@ document.addEventListener("DOMContentLoaded", () => {
     video.muted = false; unmute.hidden = true;
     var p = video.play(); if (p && p.catch) p.catch(function () {});
   });
-  video.addEventListener("volumechange", function () { if (!video.muted) unmute.hidden = true; });
+  video.addEventListener("play", function () { unmute.hidden = true; });
 
   function closeIntro() {
     try { video.pause(); video.removeAttribute("src"); while (video.firstChild) video.removeChild(video.firstChild); video.load(); } catch (e) {}
